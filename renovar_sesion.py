@@ -297,6 +297,90 @@ def _autenticadores(datos):
     return hallados
 
 
+def _leer_ids(driver):
+    """Abre la pantalla "Inicio de sesión" de la cuenta y devuelve {id: etiqueta} de los autenticadores (los pide la
+    propia página; el gancho HOOK_CREDENCIALES los captura). Prueba las rutas de la consola de cuenta nueva y vieja."""
+    from selenium.webdriver.common.by import By
+    ids = {}
+    for destino in (URL_CUENTA + "account-security/signing-in", URL_CUENTA + "#/security/signingin", None):
+        if destino:
+            driver.get(destino)
+        else:  # último recurso: tocar el menú
+            for texto in ("Inicio de sesión", "Signing in", "Seguridad de la cuenta"):
+                for e in driver.find_elements(By.XPATH, f"//*[self::a or self::button][contains(., '{texto}')]"):
+                    try:
+                        driver.execute_script("arguments[0].click();", e)
+                        time.sleep(1)
+                    except Exception:
+                        pass
+        for _ in range(20):
+            ids = _autenticadores(driver.execute_script("return window.__cr") or [])
+            if ids:
+                return ids
+            time.sleep(1)
+    return ids
+
+
+def buscar_id():
+    """Si --vincular-pc creó el autenticador pero no pudo leer su id: entra con el código del celular, lo busca y prueba."""
+    import re, keyring
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support.ui import WebDriverWait
+    usuario, clave, uri = _leer("usuario"), _leer("clave"), _leer("totp")
+    if not (usuario and clave and uri):
+        print("✗ Falta usuario, clave o el secreto de la PC. Corré --vincular-pc.")
+        return False
+    print("Buscando el autenticador de la PC en tu cuenta (Chrome invisible)...")
+    driver = _chrome_invisible()
+    espera = WebDriverWait(driver, 30)
+    try:
+        driver.execute_cdp_cmd('Network.enable', {})
+        driver.execute_cdp_cmd('Page.addScriptToEvaluateOnNewDocument', {'source': HOOK_CREDENCIALES})
+        driver.get(URL_CUENTA)
+        _llenar_login(driver, espera, usuario, clave)
+        espera.until(lambda d: d.find_elements(By.CSS_SELECTOR, SEL_OTP) or d.find_elements(By.CSS_SELECTOR, SEL_ERROR))
+        if not driver.find_elements(By.CSS_SELECTOR, SEL_OTP):
+            print("✗ Mesa Virtual rechazó el usuario o la clave guardados.")
+            return False
+        print("\nHace falta UNA vez el código de 6 dígitos que muestra tu celular.")
+        codigo = input("Escribilo acá y apretá Enter: ").strip().replace(" ", "")
+        otp = driver.find_element(By.CSS_SELECTOR, SEL_OTP)
+        otp.clear()
+        otp.send_keys(codigo)
+        driver.find_element(By.CSS_SELECTOR, SEL_ENVIAR).click()
+        try:
+            espera.until(lambda d: "login-actions" not in d.current_url or d.find_elements(By.CSS_SELECTOR, SEL_ERROR))
+        except Exception:
+            print("✗ Mesa Virtual no respondió después del código.")
+            return False
+        if "login-actions" in driver.current_url:
+            print("✗ Mesa Virtual rechazó el código del celular. Probá de nuevo con el código nuevo.")
+            return False
+        time.sleep(3)
+        ids = _leer_ids(driver)
+        nuevo = [i for i, e in ids.items() if e == ETIQUETA_PC]
+        if not nuevo:
+            print("✗ No encontré el autenticador de la PC. Autenticadores que ve la cuenta:", list(ids.values()))
+            _describir(driver)
+            return False
+        keyring.set_password(SERVICIO_CREDENCIALES, "credencial_id", nuevo[-1])
+        MARCA_PAUSA.unlink(missing_ok=True)
+        print("✓ PC vinculada. Autenticadores de tu cuenta:")
+        for e in ids.values():
+            print(f"   - {e or '(sin nombre)'}")
+    except Exception as e:
+        print(f"✗ Error: {type(e).__name__}: {str(e)[:300]}")
+        return False
+    finally:
+        try:
+            driver.quit()
+        except Exception:
+            pass
+    print("\nProbando el login automático completo...")
+    time.sleep(2)
+    return login_automatico(leer_credenciales()) == SALIDA_OK
+
+
 def vincular_pc():
     """Le agrega a tu cuenta un autenticador propio de la PC, todo en un Chrome invisible.
     Lo único que escribís vos: el código de 6 dígitos que muestra tu celular (una sola vez)."""
@@ -411,14 +495,7 @@ def vincular_pc():
         print("✓ Autenticador de la PC creado en tu cuenta.")
 
         # 5) Averiguar el id del autenticador nuevo (lo pide la propia página de la cuenta)
-        driver.get(URL_CUENTA + "#/security/signingin")
-        ids = {}
-        for _ in range(45):
-            datos = driver.execute_script("return window.__cr") or []
-            ids = _autenticadores(datos)
-            if ids:
-                break
-            time.sleep(1)
+        ids = _leer_ids(driver)
         nuevo = [i for i, e in ids.items() if e == ETIQUETA_PC]
         if not nuevo:
             print("✗ El autenticador se creó, pero no pude leer su id. Autenticadores que ve la cuenta:", list(ids.values()))
@@ -579,6 +656,8 @@ if __name__ == "__main__":
                     help="guarda usuario y clave en el Administrador de credenciales de Windows (una sola vez)")
     ap.add_argument("--vincular-pc", action="store_true",
                     help="agrega a tu cuenta un autenticador propio de la PC y lo prueba (pide UNA vez el código del celular)")
+    ap.add_argument("--buscar-id", action="store_true",
+                    help="completa --vincular-pc si el autenticador se creó pero no se leyó su id (pide el código del celular)")
     ap.add_argument("--reanudar", action="store_true",
                     help="borra la marca de pausa del login automático (después de un intento rechazado)")
     ap.add_argument("--ver-codigo", action="store_true",
@@ -590,6 +669,8 @@ if __name__ == "__main__":
         sys.exit(0 if guardar_credenciales() else 1)
     if args.vincular_pc:
         sys.exit(0 if vincular_pc() else 1)
+    if args.buscar_id:
+        sys.exit(0 if buscar_id() else 1)
     if args.reanudar:
         MARCA_PAUSA.unlink(missing_ok=True)
         print("✓ Pausa borrada: el login automático vuelve a intentar.")
