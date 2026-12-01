@@ -461,6 +461,8 @@ def aplicar_entradas(db, origen, entradas, activo=True):
             departamento=e.departamento, localidad=e.localidad, fuero=e.fuero, descuenta=e.descuenta,
             fuente='scraper', origen=origen, fuente_url=e.fuente_url, activo=activo))
     db.session.commit()
+    from modulos.plazos.calendario import invalidar_calendario
+    invalidar_calendario()   # que el contador use enseguida los días recién cargados
     return len(agregados), len(quitados)
 
 

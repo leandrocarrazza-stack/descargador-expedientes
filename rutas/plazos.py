@@ -123,8 +123,9 @@ def _clave_global():
 @plazos_bp.route('/api/calcular', methods=['POST'])
 @limiter.limit("60 per minute", key_func=_clave_usuario)
 # Tope para todas las visitas anónimas juntas: si alguien falsea la IP para saltarse el límite
-# de arriba, igual no puede saturar el servidor (el cálculo es liviano, pero no infinito).
-@limiter.limit("1200 per minute", key_func=_clave_global, exempt_when=lambda: current_user.is_authenticated)
+# de arriba, igual no puede saturar el servidor ni quitarle hilos y CPU a las descargas.
+# 300 por minuto (5 por segundo) es muchísimo más de lo que usa la gente real.
+@limiter.limit("300 per minute", key_func=_clave_global, exempt_when=lambda: current_user.is_authenticated)
 def api_calcular():
     """
     Body JSON:
