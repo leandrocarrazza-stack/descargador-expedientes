@@ -16,6 +16,7 @@ from flask_login import login_required, current_user
 from modulos.database import db
 from modulos.models import User, MensajeContacto, DiaInhabil, CalendarioSyncLog
 from modulos.extensions import csrf, limiter
+from modulos.plazos.calendario import invalidar_calendario
 
 logger = logging.getLogger(__name__)
 
@@ -254,6 +255,7 @@ def calendario_nuevo():
         localidad=localidad, departamento=departamento, fuero=fuero, descuenta=True, fuente='manual',
         fuente_url=fuente_url or None))
     db.session.commit()
+    invalidar_calendario()   # el contador usa el día nuevo enseguida
     logger.info(f"Admin {current_user.email} cargó inhábil manual {desde}..{hasta} ({motivo})")
     flash('Día cargado', 'success')
     return redirect(url_for('admin.calendario', anio=desde.year))
@@ -267,6 +269,7 @@ def calendario_activar(dia_id):
     dia = DiaInhabil.query.get_or_404(dia_id)
     dia.activo = not dia.activo
     db.session.commit()
+    invalidar_calendario()
     return redirect(url_for('admin.calendario', anio=dia.fecha_desde.year))
 
 
@@ -282,4 +285,5 @@ def calendario_eliminar(dia_id):
     else:
         db.session.delete(dia)
         db.session.commit()
+        invalidar_calendario()
     return redirect(url_for('admin.calendario', anio=anio))

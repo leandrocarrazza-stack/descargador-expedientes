@@ -100,6 +100,48 @@ def test_limite_por_ip_sin_login():
     limiter.reset()
 
 
+def test_tope_global_anonimos():
+    """Todos los anónimos juntos: 300 por minuto, aunque cada uno venga de una IP distinta."""
+    from modulos.extensions import limiter
+    app = _app()
+    anonimo = app.test_client()
+    limiter.reset()
+    codigos = [anonimo.post('/plazos/api/calcular', json=BODY,
+                            headers={'X-Forwarded-For': f'198.51.100.{i % 250}, 10.0.0.1'}).status_code
+               for i in range(301)]
+    check("300 cálculos anónimos pasan y el 301 recibe 429", codigos[:300] == [200] * 300 and codigos[300] == 429, codigos[-2:])
+    uid = _usuario(app, 'logueado@foja.com', creditos=1)
+    logueado = app.test_client()
+    _login(logueado, uid)
+    check("quien tiene sesión no se ve afectado por el tope de anónimos",
+          logueado.post('/plazos/api/calcular', json=BODY).status_code == 200)
+    limiter.reset()
+
+
+def test_calendario_en_memoria():
+    """El calendario se reusa unos minutos, pero se renueva al vencer, al invalidarlo y en otra app."""
+    from modulos.plazos import calendario as cal_mod
+    app = _app()
+    with app.app_context():
+        a = cal_mod.cargar_calendario()
+        check("segundo pedido reusa el mismo calendario (no relee la base)", cal_mod.cargar_calendario() is a)
+        db.session.add(DiaInhabil(fecha_desde=date(2026, 10, 8), fecha_hasta=date(2026, 10, 8), tipo='inhabil_judicial',
+                                  motivo='Prueba caché', alcance='provincia', descuenta=True, fuente='manual'))
+        db.session.commit()
+        check("un cambio hecho sin avisar no se ve todavía (sigue el calendario en memoria)",
+              cal_mod.cargar_calendario() is a and a.es_habil(date(2026, 10, 8)))
+        cal_mod.invalidar_calendario()
+        b = cal_mod.cargar_calendario()
+        check("invalidar_calendario() hace que se relea y aparezca el día nuevo",
+              b is not a and not b.es_habil(date(2026, 10, 8)))
+        cal_mod._cache['vence'] = 0.0
+        check("al vencer el tiempo se renueva solo", cal_mod.cargar_calendario() is not b)
+    otra = _app()
+    with otra.app_context():
+        check("otra aplicación (otra base) no reusa el calendario de la anterior",
+              cal_mod.cargar_calendario().es_habil(date(2026, 10, 8)))
+
+
 def test_feriados_y_seo():
     app = _app()
     client = app.test_client()
@@ -280,6 +322,8 @@ if __name__ == '__main__':
     test_publico_sin_login()
     test_sin_credito_tambien_usa()
     test_limite_por_ip_sin_login()
+    test_tope_global_anonimos()
+    test_calendario_en_memoria()
     test_feriados_y_seo()
     test_portada_promociona_el_contador()
     test_medicion_desde_el_contador()
