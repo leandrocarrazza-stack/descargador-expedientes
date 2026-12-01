@@ -2,7 +2,7 @@
 
 TU PRÓXIMO VENCIMIENTO, CALCULADO EN SEGUNDOS
 
-Sin calendarios, sin contar con los dedos, sin el miedo a olvidarte de un feriado. Foja descuenta por vos los feriados, las ferias y los inhábiles del Poder Judicial de Entre Ríos. Es gratis mientras tengas crédito en tu cuenta.
+Sin calendarios, sin contar con los dedos, sin el miedo a olvidarte de un feriado. Foja descuenta por vos los feriados, las ferias y los inhábiles del Poder Judicial de Entre Ríos. Es gratis y no necesitás ni una cuenta.
 
 >> Calcular mi primer plazo: {{ url_contador }}
 
@@ -32,7 +32,7 @@ Con un toque agregás el vencimiento a Google Calendar, o descargás el archivo 
 ✓ Todos los fueros y todos los departamentos de la provincia
 
 Tu próximo plazo, en diez segundos: {{ url_contador }}
-(Disponible mientras tengas crédito en tu cuenta. Es una herramienta orientativa: verificá siempre el vencimiento en el expediente.)
+(Gratis y sin registrarte. Es una herramienta orientativa: verificá siempre el vencimiento en el expediente.)
 
 --
 Foja · foja.com.ar · {{ remitente }}

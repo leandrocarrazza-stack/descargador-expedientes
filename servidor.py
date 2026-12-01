@@ -24,7 +24,7 @@ from pathlib import Path
 # Agregar proyecto a sys.path
 sys.path.insert(0, str(Path(__file__).parent))
 
-from flask import Flask, render_template, redirect, url_for
+from flask import Flask, Response, render_template, redirect, url_for
 from flask_login import LoginManager, UserMixin, current_user
 from flask_cors import CORS
 
@@ -200,7 +200,29 @@ def crear_app(config_obj=None):
         else:
             from modulos.models import registrar_evento
             registrar_evento('visita', 'inicio')   # estadísticas de uso
-            return render_template('inicio.html')
+            from modulos.plazos.calculo import TIPOS_NOTIFICACION, MODOS
+            return render_template('inicio.html', tipos_notificacion=TIPOS_NOTIFICACION, modos=MODOS,
+                                   url_canonica=config.BASE_URL.rstrip('/') + '/')
+
+    # Páginas públicas que Google puede indexar. Todo lo demás (cuenta, descargas,
+    # pagos, admin, login) es privado y se excluye en robots.txt.
+    PAGINAS_PUBLICAS = ('/', '/plazos/', '/plazos/feriados/', '/contacto/', '/terminos', '/privacidad')
+
+    @app.route('/robots.txt')
+    def robots_txt():
+        base = config.BASE_URL.rstrip('/')
+        lineas = ['User-agent: *', 'Allow: /']
+        lineas += [f'Disallow: {p}' for p in ('/admin/', '/auth/', '/cuenta/', '/descargas/', '/pagos/', '/promociones/')]
+        lineas += ['', f'Sitemap: {base}/sitemap.xml', '']
+        return Response('\n'.join(lineas), mimetype='text/plain')
+
+    @app.route('/sitemap.xml')
+    def sitemap_xml():
+        base = config.BASE_URL.rstrip('/')
+        urls = ''.join(f'<url><loc>{base}{p}</loc></url>' for p in PAGINAS_PUBLICAS)
+        xml = ('<?xml version="1.0" encoding="UTF-8"?>'
+               f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>')
+        return Response(xml, mimetype='application/xml')
 
     @app.route('/dashboard')
     def dashboard():

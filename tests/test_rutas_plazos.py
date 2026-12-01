@@ -57,26 +57,99 @@ BODY = {'tipo_notificacion': 'cedula', 'fecha': '2026-10-05', 'dias': 5, 'modo':
         'localidad': '', 'fuero': ''}
 
 
-def test_sin_login():
+def test_publico_sin_login():
+    """El contador es el gancho de Foja: cualquiera lo usa, sin cuenta ni crédito."""
     client = _app().test_client()
     r = client.get('/plazos/')
-    check("GET /plazos/ sin login → redirige al login", r.status_code == 302 and '/auth/login' in r.location, r.status_code)
+    html = r.get_data(as_text=True)
+    check("GET /plazos/ sin login → 200 con el formulario", r.status_code == 200 and 'id="form-plazo"' in html, r.status_code)
+    check("invita a crear cuenta (con el origen para medir)", '/auth/signup?desde=plazos' in html)
+    check("título y descripción propios para Google", 'Contador de plazos judiciales Entre Ríos' in html
+          and 'name="description" content="Calculá el vencimiento' in html)
+    check("link canónico y vista previa (og)", 'rel="canonical" href="https://foja.com.ar/plazos/"' in html
+          and 'property="og:title"' in html)
     r = client.post('/plazos/api/calcular', json=BODY)
-    check("POST calcular sin login → redirige", r.status_code == 302, r.status_code)
+    check("POST calcular sin login → 200 y calcula", r.status_code == 200 and r.get_json()['exito']
+          and r.get_json()['resultado']['vencimiento'] == '2026-10-13', r.status_code)
 
 
-def test_sin_plan():
+def test_sin_credito_tambien_usa():
     app = _app()
     uid = _usuario(app, 'sinplan@foja.com', plan_max='estudio')   # compró antes, pero sin crédito
     client = app.test_client()
     _login(client, uid)
     r = client.get('/plazos/')
     html = r.get_data(as_text=True)
-    check("sin crédito: la pantalla carga con la invitación", r.status_code == 200 and 'Ver planes' in html
-          and 'id="form-plazo"' not in html, r.status_code)
+    check("sin crédito: ve el formulario y el botón para descargar", r.status_code == 200
+          and 'id="form-plazo"' in html and 'Descargar un expediente' in html, r.status_code)
     r = client.post('/plazos/api/calcular', json=BODY)
-    check("sin crédito (aunque haya comprado antes): la API devuelve 403",
-          r.status_code == 403 and r.get_json().get('tipo_error') == 'plan_requerido', r.status_code)
+    check("sin crédito: la API calcula", r.status_code == 200 and r.get_json()['exito'], r.status_code)
+
+
+def test_limite_por_ip_sin_login():
+    """Sin sesión el límite es por IP (X-Forwarded-For): una persona abusando no bloquea a las demás."""
+    from modulos.extensions import limiter
+    client = _app().test_client()
+    limiter.reset()
+    ip_a = {'X-Forwarded-For': '203.0.113.10, 10.0.0.1'}
+    ip_b = {'X-Forwarded-For': '203.0.113.20, 10.0.0.1'}
+    codigos = [client.post('/plazos/api/calcular', json=BODY, headers=ip_a).status_code for _ in range(61)]
+    check("la IP A recibe 429 al pasar de 60 por minuto", codigos[:60] == [200] * 60 and codigos[60] == 429, codigos[-3:])
+    r = client.post('/plazos/api/calcular', json=BODY, headers=ip_b)
+    check("la IP B sigue pudiendo calcular", r.status_code == 200, r.status_code)
+    limiter.reset()
+
+
+def test_feriados_y_seo():
+    app = _app()
+    client = app.test_client()
+    r = client.get('/plazos/feriados/')
+    html = r.get_data(as_text=True)
+    check("página pública de feriados (200, sin login)", r.status_code == 200 and 'Feriados e inhábiles judiciales' in html, r.status_code)
+    r = client.get('/plazos/feriados/?anio=2026')
+    html = r.get_data(as_text=True)
+    check("lista el 1 de enero y el 25 de diciembre de 2026", 'Jueves 1 de enero de 2026' in html
+          and 'Viernes 25 de diciembre de 2026' in html, html[html.find('<tbody>'):][:300])
+    check("cada feriado va en su fila (Año Nuevo separado de la feria de enero)",
+          '<td>Año Nuevo</td>' in html and '<td>Feria judicial de enero</td>' in html
+          and 'Año Nuevo +' not in html and html.count('Feria judicial de enero</td>') == 1)
+    r = client.get('/plazos/feriados/?anio=1999')
+    check("un año fuera de rango no rompe (cae al año actual)", r.status_code == 200, r.status_code)
+
+    r = client.get('/robots.txt')
+    txt = r.get_data(as_text=True)
+    check("robots.txt: permite lo público, bloquea lo privado y apunta al sitemap",
+          r.status_code == 200 and 'Disallow: /admin/' in txt and 'Disallow: /descargas/' in txt
+          and 'Sitemap: https://foja.com.ar/sitemap.xml' in txt, txt)
+    r = client.get('/sitemap.xml')
+    xml = r.get_data(as_text=True)
+    check("sitemap.xml lista inicio, contador y feriados", r.status_code == 200 and r.mimetype == 'application/xml'
+          and '<loc>https://foja.com.ar/plazos/</loc>' in xml and '<loc>https://foja.com.ar/plazos/feriados/</loc>' in xml
+          and '<loc>https://foja.com.ar/</loc>' in xml, xml)
+
+
+def test_portada_promociona_el_contador():
+    client = _app().test_client()
+    html = client.get('/').get_data(as_text=True)
+    check("la portada tiene la sección y el mini-formulario del contador",
+          'id="contador"' in html and 'action="/plazos/"' in html and 'name="fecha"' in html and 'name="dias"' in html)
+    check("el menú de visitantes tiene Contador de plazos", 'Contador de plazos</a>' in html)
+    check("el hero lo menciona", 'Contador de plazos gratis' in html)
+
+
+def test_medicion_desde_el_contador():
+    """Los clics al registro desde el contador y las visitas anónimas quedan en las estadísticas."""
+    app = _app()
+    from modulos.models import EventoUso
+    client = app.test_client()
+    client.get('/plazos/')
+    client.post('/plazos/api/calcular', json=BODY)
+    client.get('/auth/signup?desde=plazos')
+    with app.app_context():
+        ev = [(e.tipo, e.ruta, e.user_id) for e in EventoUso.query.all()]
+    check("visita anónima a plazos", ('visita', 'plazos', None) in ev, ev)
+    check("cálculo anónimo", ('plazo_calculado', 'plazos', None) in ev, ev)
+    check("clic al registro desde el contador", ('visita', 'signup_plazos', None) in ev, ev)
 
 
 def test_con_plan():
@@ -204,8 +277,12 @@ if __name__ == '__main__':
     print("=" * 70)
     print(" TESTS DE RUTAS DE PLAZOS")
     print("=" * 70)
-    test_sin_login()
-    test_sin_plan()
+    test_publico_sin_login()
+    test_sin_credito_tambien_usa()
+    test_limite_por_ip_sin_login()
+    test_feriados_y_seo()
+    test_portada_promociona_el_contador()
+    test_medicion_desde_el_contador()
     test_con_plan()
     test_calendario_admin()
     print("\n" + "=" * 70)
