@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block titulo %}Feriados e inhábiles judiciales Entre Ríos {{ anio }} · Foja{% endblock %}
+{% block descripcion %}Feriados, días inhábiles y ferias judiciales {{ anio }} del Poder Judicial de Entre Ríos, tomados del sitio oficial del STJER y siempre actualizados. Calculá tus plazos procesales gratis.{% endblock %}
+
+{% block estilos_extra %}
+<style>
+    .feriados-hero {
+        background: linear-gradient(180deg, var(--navy) 0%, var(--navy-800) 100%);
+        color: var(--cream);
+        padding: 3rem 0 2.5rem;
+    }
+    .feriados-hero h1 { color: var(--cream); margin: .5rem 0 .75rem; }
+    .feriados-hero .subtitle { color: rgba(245, 241, 232, 0.75); max-width: 680px; }
+    .tabla-feriados td, .tabla-feriados th { padding: .7rem 1rem; }
+    .tabla-feriados tr.pasado td { color: var(--muted); }
+    .tabla-feriados td:first-child { white-space: nowrap; font-weight: 500; }
+    .anios a { margin-right: .5rem; }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<div class="feriados-hero">
+    <div class="container">
+        <span class="eyebrow" style="color: var(--gold);">Calendario judicial</span>
+        <h1>Feriados e inhábiles judiciales · Entre Ríos {{ anio }}</h1>
+        <p class="subtitle mb-0">Días en que no corren los plazos procesales en toda la provincia, tomados del sitio oficial del STJER.</p>
+    </div>
+</div>
+
+<div class="container foja-page" style="max-width: 920px;">
+
+    <div class="anios mb-3">
+        {% for a in anios %}
+            <a href="{{ url_for('plazos.feriados', anio=a) }}" class="{{ 'btn-foja' if a == anio else 'btn-foja-outline' }}">{{ a }}</a>
+        {% endfor %}
+    </div>
+
+    <div class="section-card">
+        <div class="section-card-header"><i class="bi bi-calendar-x icon-sm"></i> Días no laborables {{ anio }}</div>
+        <div class="table-responsive">
+            <table class="table tabla-feriados align-middle mb-0">
+                <thead><tr><th>Fecha</th><th>Motivo</th></tr></thead>
+                <tbody>
+                {% for p in periodos %}
+                    <tr class="{{ 'pasado' if p.pasado else '' }}"><td>{{ p.texto }}</td><td>{{ p.motivo }}</td></tr>
+                {% else %}
+                    <tr><td colspan="2" class="text-muted">Todavía no hay días cargados para {{ anio }}.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section-card">
+        <div class="section-card-body">
+            <ul class="legal mb-0" style="font-size: .9rem;">
+                <li>Se listan los días que rigen para <strong>toda la provincia y todos los fueros</strong>. Los feriados locales (de una ciudad o departamento) y los inhábiles de un fuero puntual se descuentan en el contador cuando elegís la localidad y el fuero.</li>
+                <li>Los sábados y domingos no figuran en la lista, pero tampoco corren los plazos.</li>
+                <li>Los datos se leen de <a href="https://www.jusentrerios.gov.ar/inhabiles-y-feriados/" target="_blank" rel="noopener">jusentrerios.gov.ar</a> y de sus noticias oficiales.
+                    {% if sync_fecha and sync_ok %}Última lectura: <strong>{{ sync_fecha.strftime('%d/%m/%Y %H:%M') }}</strong>.
+                    {% elif sync_fecha %}<strong>Atención:</strong> la última lectura falló ({{ sync_fecha.strftime('%d/%m/%Y') }}); puede faltar algún día reciente.
+                    {% else %}Todavía no se leyó la página oficial: puede faltar algún día.{% endif %}
+                    <strong>Herramienta orientativa:</strong> verificá siempre en el sitio oficial.</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="section-card">
+        <div class="section-card-header"><i class="bi bi-calculator icon-sm"></i> ¿Cuándo vence tu plazo?</div>
+        <div class="section-card-body">
+            <p class="mb-3">El contador de plazos descuenta estos días por vos: elegís el tipo de notificación, la fecha y los días, y te muestra el vencimiento y la hora de gracia. Es gratis y no necesitás registrarte.</p>
+            <a href="{{ url_for('plazos.calculadora') }}" class="btn-foja">Calcular un plazo</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

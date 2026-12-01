@@ -384,6 +384,33 @@
         margin: 1.25rem auto 2.5rem;
         font-size: 1.1rem;
     }
+
+    /* ═════════════════════════════════════════════════════
+       CONTADOR DE PLAZOS (mini-calculadora de la portada)
+       ═════════════════════════════════════════════════════ */
+    .contador-card {
+        max-width: 860px;
+        margin: 2.5rem auto 0;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-top: 3px solid var(--gold);
+        border-radius: var(--radius);
+        padding: 2rem;
+        box-shadow: var(--shadow-sm);
+    }
+    .contador-card label {
+        font-family: var(--font-mono);
+        font-size: .7rem;
+        letter-spacing: .12em;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: .35rem;
+    }
+    .contador-links {
+        text-align: center;
+        margin-top: 1.25rem;
+        font-size: .9rem;
+    }
 </style>
 {% endblock %}
 
@@ -416,6 +443,9 @@
             <a href="#como-funciona" class="btn-foja-outline-light">
                 Ver cómo funciona
             </a>
+            <a href="#contador" class="btn-foja-outline-light">
+                <i class="bi bi-calculator"></i> Contador de plazos gratis
+            </a>
         </div>
 
         <div class="hero-stats">
@@ -432,6 +462,56 @@
                 <div class="label">Descarga automática</div>
             </div>
         </div>
+    </div>
+</section>
+
+<!-- ═══════════════════════════════ CONTADOR DE PLAZOS ═══════════════════════════════ -->
+<section class="foja-section bg-white" id="contador">
+    <div class="container">
+        <div class="section-title">
+            <span class="eyebrow">Gratis · sin registrarte</span>
+            <h2 class="mt-3">¿Cuándo vence tu plazo?</h2>
+            <div class="divider"></div>
+            <p class="mx-auto" style="max-width: 640px; color: var(--muted);">
+                Calculá el vencimiento de un plazo procesal en Entre Ríos, con los feriados, inhábiles y ferias del STJER siempre al día.
+            </p>
+        </div>
+
+        <!-- Manda los datos a la calculadora, que los completa y calcula sola -->
+        <form class="contador-card" method="get" action="{{ url_for('plazos.calculadora') }}">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="home-tipo" class="d-block">Notificación</label>
+                    <select class="form-select" id="home-tipo" name="tipo_notificacion">
+                        {% for clave, texto in tipos_notificacion.items() %}
+                            <option value="{{ clave }}">{{ texto }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="home-fecha" class="d-block">Fecha</label>
+                    <input type="date" class="form-control" id="home-fecha" name="fecha" required>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label for="home-dias" class="d-block">Días</label>
+                    <input type="number" class="form-control" id="home-dias" name="dias" min="1" max="1000" placeholder="10" required>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="home-modo" class="d-block">Tipo de plazo</label>
+                    <select class="form-select" id="home-modo" name="modo">
+                        {% for clave, texto in modos.items() %}
+                            <option value="{{ clave }}">{{ texto }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="text-center mt-4">
+                <button type="submit" class="btn-foja"><i class="bi bi-calculator"></i> Calcular vencimiento</button>
+            </div>
+            <div class="contador-links">
+                <a href="{{ url_for('plazos.feriados') }}">Ver feriados e inhábiles judiciales</a>
+            </div>
+        </form>
     </div>
 </section>
 
@@ -534,6 +614,11 @@
                 <div class="feature-icon"><i class="bi bi-envelope-check-fill"></i></div>
                 <h4>Aviso por email</h4>
                 <p>Activalo desde Mi cuenta y te avisamos apenas termine la descarga, con el link directo al PDF. Cerrá la pestaña tranquilo.</p>
+            </div>
+            <div class="feature">
+                <div class="feature-icon"><i class="bi bi-calculator-fill"></i></div>
+                <h4>Contador de plazos</h4>
+                <p>Calculá el vencimiento de tus plazos con feriados, inhábiles y ferias del STJER al día. <a href="{{ url_for('plazos.calculadora') }}">Usalo gratis</a>, sin registrarte.</p>
             </div>
             <div class="feature">
                 <div class="feature-icon"><i class="bi bi-arrow-repeat"></i></div>

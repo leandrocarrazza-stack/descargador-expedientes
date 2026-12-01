@@ -5,7 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block titulo %}Foja · Descargá expedientes de Mesa Virtual Entre Ríos{% endblock %}</title>
-    <meta name="description" content="Foja descarga todos los escritos de tu expediente en Mesa Virtual STJER y los unifica en un único PDF cronológico, listo para trabajar.">
+    <meta name="description" content="{% block descripcion %}Foja descarga todos los escritos de tu expediente en Mesa Virtual STJER y los unifica en un único PDF cronológico, listo para trabajar.{% endblock %}">
+    {# Vista previa al compartir el link (WhatsApp, LinkedIn). Cada página puede definir su url_canonica. #}
+    <meta property="og:site_name" content="Foja">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="es_AR">
+    <meta property="og:title" content="{{ self.titulo() }}">
+    <meta property="og:description" content="{{ self.descripcion() }}">
+    {% if url_canonica %}
+    <link rel="canonical" href="{{ url_canonica }}">
+    <meta property="og:url" content="{{ url_canonica }}">
+    {% endif %}
 
     <!-- Google Fonts: Cormorant Garamond (títulos serif) + Inter (body) + JetBrains Mono (detalles) + Instrument Serif -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -491,6 +501,7 @@
                 {% else %}
                     <li><a href="/#como-funciona">Cómo funciona</a></li>
                     <li><a href="/#funcionalidades">Funcionalidades</a></li>
+                    <li><a href="{{ url_for('plazos.calculadora') }}" class="{{ 'active' if request.endpoint == 'plazos.calculadora' else '' }}">Contador de plazos</a></li>
                     <li><a href="/auth/login">Ingresar</a></li>
                     <li><a href="/auth/signup" class="btn-foja-nav">Empezar</a></li>
                 {% endif %}
@@ -533,6 +544,8 @@
                     <ul class="list-unstyled m-0" style="line-height: 2.2;">
                         <li><a href="/#como-funciona">Cómo funciona</a></li>
                         <li><a href="/#funcionalidades">Funcionalidades</a></li>
+                        <li><a href="{{ url_for('plazos.calculadora') }}">Contador de plazos</a></li>
+                        <li><a href="{{ url_for('plazos.feriados') }}">Feriados judiciales</a></li>
                         {% if current_user.is_authenticated %}
                             <li><a href="{{ url_for('pagos.mostrar_planes') }}">Planes</a></li>
                         {% else %}

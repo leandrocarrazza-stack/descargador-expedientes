@@ -7,19 +7,22 @@ Contador de plazos judiciales (Poder Judicial de Entre Ríos).
                                que el calendario (feriados, inhábiles, ferias)
                                viva en un solo lugar.
 
-Acceso: usuarios con crédito disponible y admins.
+Acceso: público, sin login ni crédito. El contador es el gancho de Foja: la
+gente lo usa sin registrarse y, desde ahí, se la invita a crear una cuenta.
 """
 
 import logging
 from datetime import date, datetime
 
 from flask import Blueprint, render_template, request, jsonify
-from flask_login import login_required, current_user
+from flask_login import current_user
 
 import config
+from modulos.auth import ip_cliente
 from modulos.extensions import limiter
 from modulos.models import registrar_evento
-from modulos.plazos.calculo import calcular, ErrorPlazo, TIPOS_NOTIFICACION, MODOS
+from modulos.plazos.calculo import (calcular, ErrorPlazo, TIPOS_NOTIFICACION, MODOS,
+                                    fecha_larga, hoy_argentina)
 from modulos.plazos.calendario import cargar_calendario, FUEROS
 from modulos.plazos.evento import datos_calendario
 from modulos.plazos.localidades import DEPARTAMENTOS, localidad_oficial
@@ -29,47 +32,61 @@ logger = logging.getLogger(__name__)
 plazos_bp = Blueprint('plazos', __name__, url_prefix='/plazos')
 
 
-def tiene_acceso(usuario):
-    """Admins y cualquier usuario con crédito disponible."""
-    return bool(usuario.is_admin or (usuario.creditos_disponibles or 0) > 0)
-
-
-def _sin_acceso():
-    return jsonify({
-        'exito': False,
-        'tipo_error': 'plan_requerido',
-        'mensaje': 'El contador de plazos está disponible mientras tengas crédito en Foja.',
-    }), 403
-
-
 MAX_BODY = 8 * 1024   # la API solo recibe unos pocos campos cortos
 
 
-@plazos_bp.route('/', methods=['GET'])
-@login_required
-def calculadora():
-    """Pantalla de la calculadora. Sin plan, muestra la invitación a comprar uno."""
+def _estado_sincronizacion():
+    """(fecha de la última lectura de la página oficial, ¿salió bien?). Si no se pudo leer,
+    la persona no debe creer que el calendario está al día."""
     from datetime import timedelta
     from modulos.models import CalendarioSyncLog
+    ultima = (CalendarioSyncLog.query.filter_by(fuente='pagina')
+              .order_by(CalendarioSyncLog.fecha.desc()).first())
+    if not ultima:
+        return None, True
+    return ultima.fecha - timedelta(hours=3), ultima.resultado in ('ok', 'sin_cambios')   # hora de Argentina
+
+
+@plazos_bp.route('/', methods=['GET'])
+def calculadora():
+    """Pantalla de la calculadora (pública)."""
     registrar_evento('visita', 'plazos')   # estadísticas de uso
-    sync_fecha, sync_ok = None, True
-    if tiene_acceso(current_user):
-        # Estado de la fuente principal (la página de feriados e inhábiles): si no se pudo leer,
-        # el usuario no debe creer que el calendario está al día
-        ultima = (CalendarioSyncLog.query.filter_by(fuente='pagina')
-                  .order_by(CalendarioSyncLog.fecha.desc()).first())
-        if ultima:
-            sync_fecha = ultima.fecha - timedelta(hours=3)   # hora de Argentina
-            sync_ok = ultima.resultado in ('ok', 'sin_cambios')
+    sync_fecha, sync_ok = _estado_sincronizacion()
     return render_template(
         'plazos.html',
-        acceso=tiene_acceso(current_user),
+        url_canonica=f'{config.BASE_URL.rstrip("/")}/plazos/',
         departamentos=DEPARTAMENTOS,
         fueros=FUEROS,
         tipos_notificacion=TIPOS_NOTIFICACION,
         modos=MODOS,
         sync_fecha=sync_fecha,
         sync_ok=sync_ok,
+    )
+
+
+@plazos_bp.route('/feriados/', methods=['GET'])
+def feriados():
+    """
+    Página pública con los feriados, inhábiles y ferias judiciales de Entre Ríos de un año.
+    Es la que más búsquedas orgánicas puede traer ("feriados judiciales Entre Ríos 2027") y se
+    arma sola con el mismo calendario del contador, así que se mantiene al día sin trabajo extra.
+    """
+    registrar_evento('visita', 'feriados')   # estadísticas de uso
+    hoy = hoy_argentina()
+    anio = request.args.get('anio', type=int)
+    if anio not in (hoy.year - 1, hoy.year, hoy.year + 1):
+        anio = hoy.year
+    periodos = []
+    for p in cargar_calendario().periodos_provinciales(anio):
+        texto = (fecha_larga(p['desde']) if p['desde'] == p['hasta']
+                 else f"{fecha_larga(p['desde'])} al {fecha_larga(p['hasta'])}")
+        periodos.append({'texto': texto, 'motivo': p['motivo'], 'pasado': p['hasta'] < hoy})
+    sync_fecha, sync_ok = _estado_sincronizacion()
+    return render_template(
+        'plazos_feriados.html',
+        anio=anio, anios=(hoy.year - 1, hoy.year, hoy.year + 1), periodos=periodos,
+        url_canonica=f'{config.BASE_URL.rstrip("/")}/plazos/feriados/' + ('' if anio == hoy.year else f'?anio={anio}'),
+        sync_fecha=sync_fecha, sync_ok=sync_ok,
     )
 
 
@@ -92,13 +109,22 @@ def _texto(valor, default=''):
 
 
 def _clave_usuario():
-    # Límite por usuario (no por IP: detrás del proxy de Render todas las IP pueden ser la misma)
-    return f'plazos:{current_user.get_id()}'
+    # Con sesión: límite por usuario. Sin sesión: por IP del cliente. Detrás del proxy de Render
+    # remote_addr es la del proxy (todos compartirían el límite), así que se lee X-Forwarded-For.
+    if current_user.is_authenticated:
+        return f'plazos:{current_user.get_id()}'
+    return f'plazos-ip:{ip_cliente(request)}'
+
+
+def _clave_global():
+    return 'plazos-anonimos'
 
 
 @plazos_bp.route('/api/calcular', methods=['POST'])
-@login_required
 @limiter.limit("60 per minute", key_func=_clave_usuario)
+# Tope para todas las visitas anónimas juntas: si alguien falsea la IP para saltarse el límite
+# de arriba, igual no puede saturar el servidor (el cálculo es liviano, pero no infinito).
+@limiter.limit("1200 per minute", key_func=_clave_global, exempt_when=lambda: current_user.is_authenticated)
 def api_calcular():
     """
     Body JSON:
@@ -106,9 +132,6 @@ def api_calcular():
           "dias": 10, "modo": "habiles|corridos", "localidad": "Paraná"|"",
           "fuero": "civil|laboral|..."|"", "nombre": "opcional (para el evento de calendario)" }
     """
-    if not tiene_acceso(current_user):
-        return _sin_acceso()
-
     request.max_content_length = MAX_BODY   # Werkzeug responde 413 si el cuerpo es más grande
     data = request.get_json(silent=True)
     if not isinstance(data, dict):

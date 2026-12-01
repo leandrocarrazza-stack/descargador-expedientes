@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block titulo %}Plazos · Foja{% endblock %}
+{% block titulo %}Contador de plazos judiciales Entre Ríos · Foja{% endblock %}
+{% block descripcion %}Calculá el vencimiento de un plazo procesal en Entre Ríos: cédula o notificación electrónica, días hábiles o corridos, con feriados, inhábiles y ferias del STJER al día. Gratis y sin registrarte.{% endblock %}
 
 {% block estilos_extra %}
 <style>
@@ -78,21 +79,11 @@
     <div class="container">
         <span class="eyebrow" style="color: var(--gold);">Plazos procesales</span>
         <h1 class="mt-2">Contador de plazos</h1>
-        <p class="subtitle mb-0">Poder Judicial de Entre Ríos · feriados, inhábiles y ferias actualizados desde el sitio oficial del STJER.</p>
+        <p class="subtitle mb-0">Poder Judicial de Entre Ríos · gratis y sin registrarte · feriados, inhábiles y ferias actualizados desde el sitio oficial del STJER.</p>
     </div>
 </div>
 
 <div class="container foja-page" style="max-width: 920px;">
-
-{% if not acceso %}
-    <div class="section-card">
-        <div class="section-card-header"><i class="bi bi-lock icon-sm"></i> Incluido mientras tengas crédito</div>
-        <div class="section-card-body">
-            <p class="mb-3">El contador de plazos está incluido, sin costo adicional, para quienes tienen crédito disponible en Foja. Cargá créditos para empezar a usarlo.</p>
-            <a href="{{ url_for('pagos.mostrar_planes') }}" class="btn-foja">Ver planes</a>
-        </div>
-    </div>
-{% else %}
 
     <!-- FORMULARIO -->
     <div class="section-card no-print">
@@ -205,14 +196,27 @@
                 <li>Los inhábiles de un organismo puntual (un juzgado u oficina) no se descuentan: aparecen como aviso si caen dentro del plazo.</li>
                 <li>Notificación electrónica: Reglamento del Ac. Gral. 15/18 (Anexo I, arts. 3 a 5). Hora de gracia: dos primeras horas hábiles del día siguiente al vencimiento (art. 121, último párrafo, del CPCC de Entre Ríos).</li>
             </ul>
+            <p class="mb-0 small">Consultá también los <a href="{{ url_for('plazos.feriados') }}">feriados e inhábiles judiciales de Entre Ríos</a> del año.</p>
         </div>
     </div>
-{% endif %}
+
+    <!-- INVITACIÓN: el contador es gratis; lo que Foja cobra es la descarga de expedientes -->
+    <div class="section-card no-print">
+        <div class="section-card-header"><i class="bi bi-file-earmark-pdf icon-sm"></i> ¿Trabajás con expedientes de Mesa Virtual?</div>
+        <div class="section-card-body">
+            <p class="mb-3">Foja descarga todos los escritos de un expediente de Mesa Virtual STJER y los une en un único PDF, en orden cronológico. En minutos, sin abrir archivo por archivo.</p>
+            {% if current_user.is_authenticated %}
+                <a href="{{ url_for('descargas.descargar_expediente_sync') }}" class="btn-foja">Descargar un expediente</a>
+            {% else %}
+                <a href="{{ url_for('auth.signup', desde='plazos') }}" class="btn-foja">Crear cuenta gratis · 2 descargas de prueba</a>
+                <a href="{{ url_for('auth.login') }}" class="btn-foja-outline ms-2">Ya tengo cuenta</a>
+            {% endif %}
+        </div>
+    </div>
 </div>
 {% endblock %}
 
 {% block scripts_extra %}
-{% if acceso %}
 <script>
 (function () {
     const CSRF_TOKEN = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
@@ -365,7 +369,20 @@
     $('btn-ics').addEventListener('click', descargarIcs);
     $('tipo_notificacion').addEventListener('change', actualizarAyuda);
     actualizarAyuda();
+
+    // Si se llega con datos en el link (/plazos/?tipo_notificacion=cedula&fecha=2026-10-05&dias=10&modo=habiles),
+    // por ejemplo desde la página de inicio, se completa el formulario y se calcula solo.
+    // Solo se aceptan valores que existan en el selector; el resto lo valida el servidor.
+    const q = new URLSearchParams(window.location.search);
+    const rellenar = (id, valor) => {
+        const campo = $(id);
+        if (valor === null || valor === '') return;
+        if (campo.tagName === 'SELECT' && ![...campo.options].some(o => o.value === valor)) return;
+        campo.value = valor;
+    };
+    ['tipo_notificacion', 'modo', 'localidad', 'fuero', 'fecha', 'dias'].forEach(id => rellenar(id, q.get(id)));
+    actualizarAyuda();
+    if (q.get('fecha') && q.get('dias')) $('form-plazo').requestSubmit();
 })();
 </script>
-{% endif %}
 {% endblock %}

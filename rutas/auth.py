@@ -75,6 +75,10 @@ def signup():
         # para anotarlo cuando la persona termine de crear la cuenta.
         if request.args.get('ref'):
             session['ref'] = request.args['ref']
+        # Cuántos llegan al registro desde el contador de plazos (se ve en /admin/estadisticas)
+        if request.args.get('desde') == 'plazos':
+            from modulos.models import registrar_evento
+            registrar_evento('visita', 'signup_plazos')
         return render_template('signup.html')
 
     # Si es POST, crear la cuenta
