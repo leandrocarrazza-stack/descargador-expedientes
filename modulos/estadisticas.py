@@ -93,6 +93,7 @@ def calcular_estadisticas(ahora=None, cantidad_meses=12):
     compras_ok = [c for c in compras if c.estado == 'completed']
     visitas = [e for e in eventos if e.tipo == 'visita']
     plazos = [e for e in eventos if e.tipo == 'plazo_calculado']
+    plazos_guardados = [e for e in eventos if e.tipo == 'plazo_guardado']
     primer_evento = min((e.creado_en for e in eventos), default=None)
 
     totales = {
@@ -107,6 +108,7 @@ def calcular_estadisticas(ahora=None, cantidad_meses=12):
         'ingresos': round(sum(c.monto_pagado or 0 for c in compras_ok)),
         'visitas': len(visitas),
         'plazos': len(plazos),
+        'plazos_guardados': len(plazos_guardados),
         'referidos': len([u for u in usuarios if u.referido_por_id]),
         'referidos_premiados': len([u for u in usuarios if u.referido_premiado]),
     }

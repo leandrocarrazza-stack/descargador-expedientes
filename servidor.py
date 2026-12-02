@@ -159,6 +159,13 @@ def crear_app(config_obj=None):
         iniciar_sincronizacion_periodica(app, cada_dias=config.PLAZOS_SYNC_DIAS)
         logger.info("[OK] Sincronización automática del calendario judicial activada")
 
+    # Avisos por mail de los plazos guardados (modulos/plazos/avisos.py). Solo en Render
+    # (config.PLAZOS_AVISOS_AUTO): una PC de desarrollo no debe mandar mails de verdad.
+    if config.PLAZOS_AVISOS_AUTO:
+        from modulos.plazos.avisos import iniciar_avisos_periodicos
+        iniciar_avisos_periodicos(app)
+        logger.info("[OK] Avisos por mail de plazos guardados activados")
+
     # Limpiar PDFs antiguos del disco al iniciar la app, y repetirlo cada
     # hora mientras el proceso siga vivo (ver iniciar_limpieza_periodica_pdfs):
     # sin la repetición, un proceso que corre varios días sin reiniciarse
@@ -212,7 +219,7 @@ def crear_app(config_obj=None):
     def robots_txt():
         base = config.BASE_URL.rstrip('/')
         lineas = ['User-agent: *', 'Allow: /']
-        lineas += [f'Disallow: {p}' for p in ('/admin/', '/auth/', '/cuenta/', '/descargas/', '/pagos/', '/promociones/')]
+        lineas += [f'Disallow: {p}' for p in ('/admin/', '/auth/', '/cuenta/', '/descargas/', '/pagos/', '/promociones/', '/plazos/mis-plazos', '/plazos/api/')]
         lineas += ['', f'Sitemap: {base}/sitemap.xml', '']
         return Response('\n'.join(lineas), mimetype='text/plain')
 

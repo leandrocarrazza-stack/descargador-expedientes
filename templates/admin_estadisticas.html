@@ -44,6 +44,8 @@
             <div class="sub">{% if t.tasa_exito is not none %}{{ t.tasa_exito }}% de éxito{% else %}sin datos{% endif %}</div></div>
         <div class="kpi"><div class="num">{{ t.plazos }}</div><div class="lbl">Cálculos de plazos</div>
             <div class="sub">desde que se empezó a registrar</div></div>
+        <div class="kpi"><div class="num">{{ t.plazos_guardados }}</div><div class="lbl">Plazos guardados</div>
+            <div class="sub">con aviso por mail (Mis plazos)</div></div>
         <div class="kpi"><div class="num">{{ t.visitas }}</div><div class="lbl">Visitas registradas</div>
             <div class="sub">inicio, descargar, plazos, planes</div></div>
         <div class="kpi"><div class="num">{{ t.compras }}</div><div class="lbl">Compras completadas</div>

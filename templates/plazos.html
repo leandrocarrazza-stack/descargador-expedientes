@@ -4,6 +4,7 @@
 {% block descripcion %}Calculá el vencimiento de un plazo procesal en Entre Ríos: cédula o notificación electrónica, días hábiles o corridos, con feriados, inhábiles y ferias del STJER al día. Gratis y sin registrarte.{% endblock %}
 
 {% block estilos_extra %}
+{% include "_plazos_estilos.html" %}
 <style>
     .plazos-hero {
         background: linear-gradient(180deg, var(--navy) 0%, var(--navy-800) 100%);
@@ -13,23 +14,6 @@
     }
     .plazos-hero h1 { color: var(--cream); font-size: clamp(2rem, 4vw, 2.75rem); }
     .plazos-hero .subtitle { color: rgba(245, 241, 232, 0.75); font-size: 1.05rem; margin-top: .3rem; }
-
-    .section-card {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: var(--radius);
-        box-shadow: var(--shadow-sm);
-        overflow: hidden;
-        margin-bottom: 1.5rem;
-    }
-    .section-card-header {
-        padding: 1rem 1.5rem;
-        display: flex; align-items: center; gap: .75rem;
-        font-weight: 600; font-size: .95rem;
-        color: var(--cream); background: var(--navy);
-    }
-    .section-card-header .icon-sm { font-size: 1.1rem; color: var(--gold); }
-    .section-card-body { padding: 1.5rem; }
 
     .form-label { font-weight: 600; color: var(--navy); font-size: .88rem; }
     .form-text { font-size: .8rem; }
@@ -62,9 +46,6 @@
     .badge-estado.h { background: #cfe9d4; color: #1f5b2c; }
     .badge-estado.i { background: #f3cfcb; color: #7d2a22; }
 
-    .legal { font-size: .8rem; color: var(--muted); }
-    .legal li { margin-bottom: .25rem; }
-
     @media print {
         .foja-nav, .foja-footer, .no-print, .plazos-hero .subtitle { display: none !important; }
         .plazos-hero { padding: 1rem 0; margin: 0; background: none; color: #000; }
@@ -80,6 +61,9 @@
         <span class="eyebrow" style="color: var(--gold);">Plazos procesales</span>
         <h1 class="mt-2">Contador de plazos</h1>
         <p class="subtitle mb-0">Poder Judicial de Entre Ríos · gratis y sin registrarte · feriados, inhábiles y ferias actualizados desde el sitio oficial del STJER.</p>
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('plazos.mis_plazos') }}" class="btn-foja-outline-light mt-3"><i class="bi bi-bell"></i> Mis plazos guardados</a>
+        {% endif %}
     </div>
 </div>
 
@@ -170,6 +154,22 @@
                     <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir / guardar PDF</button>
                 </div>
                 <div class="form-text no-print">El evento es de día completo en la fecha del vencimiento. El archivo .ics incluye recordatorios (3 días antes, el día anterior y la mañana del vencimiento).</div>
+
+                <!-- Guardar el plazo para que Foja avise por mail -->
+                <div class="mt-3 pt-3 no-print" style="border-top: 1px solid var(--line);" id="guardar-bloque">
+                    {% if current_user.is_authenticated %}
+                        <button type="button" class="btn-foja" id="btn-guardar" style="padding: .5rem 1.1rem; font-size: .9rem;"><i class="bi bi-bell"></i> Guardar y avisarme por mail</button>
+                        <div class="form-text" id="guardar-ayuda">Te mandamos un mail el día hábil anterior al vencimiento y otro la mañana en que vence.</div>
+                        <div class="small mt-2" id="guardar-msg" role="status"></div>
+                    {% else %}
+                        <div class="nota info mb-0">
+                            <i class="bi bi-bell me-1"></i> <strong>¿Querés que Foja te avise?</strong>
+                            <a href="{{ url_for('auth.signup', desde='plazos_guardar') }}">Creá tu cuenta gratis</a> o
+                            <a href="{{ url_for('auth.login', next=url_for('plazos.calculadora')) }}">iniciá sesión</a>:
+                            guardás tus plazos y te mandamos un mail antes de cada vencimiento.
+                        </div>
+                    {% endif %}
+                </div>
             </div>
         </div>
 
@@ -336,16 +336,17 @@
         if (!dias || dias < 1) return mostrarError('Ingresá la cantidad de días del plazo.');
 
         const btn = $('btn-calcular'); btn.disabled = true;
+        const pedido = {
+            tipo_notificacion: $('tipo_notificacion').value,
+            fecha: $('fecha').value, dias: dias, modo: $('modo').value,
+            localidad: $('localidad').value, fuero: $('fuero').value,
+            nombre: $('nombre').value.trim(),
+        };
         try {
             const resp = await fetch('{{ url_for("plazos.api_calcular") }}', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
-                body: JSON.stringify({
-                    tipo_notificacion: $('tipo_notificacion').value,
-                    fecha: $('fecha').value, dias: dias, modo: $('modo').value,
-                    localidad: $('localidad').value, fuero: $('fuero').value,
-                    nombre: $('nombre').value.trim(),
-                })
+                body: JSON.stringify(pedido)
             });
             const data = await resp.json().catch(() => null);
             if (data === null) {
@@ -355,6 +356,7 @@
             if (!resp.ok || !data.exito) return mostrarError(data.mensaje || 'No se pudo calcular el plazo.');
             prepararCalendario(data.calendario);
             pintar(data.resultado, $('nombre').value.trim());
+            prepararGuardar(pedido);
         } catch (e) {
             mostrarError('Error de conexión. Intentá de nuevo.');
         } finally {
@@ -367,6 +369,48 @@
         $('resultado').classList.add('d-none');
     });
     $('btn-ics').addEventListener('click', descargarIcs);
+
+    // ── Guardar el plazo para recibir avisos por mail (solo con sesión iniciada) ──
+    let pedidoActual = null;   // el pedido que dio el resultado que se está viendo
+    function prepararGuardar(pedido) {
+        pedidoActual = pedido;
+        const b = $('btn-guardar');
+        if (!b) return;   // sin sesión: el bloque solo invita a crear la cuenta
+        b.disabled = false;
+        $('guardar-msg').textContent = '';
+    }
+    function mensajeGuardar(texto, clase, enlaces) {
+        const m = $('guardar-msg');
+        m.className = 'small mt-2 ' + clase;
+        m.textContent = texto + ' ';
+        for (const [href, etiqueta] of (enlaces || [])) { const a = document.createElement('a'); a.href = href; a.textContent = etiqueta; m.append(a, ' '); }
+    }
+    if ($('btn-guardar')) {
+        $('btn-guardar').addEventListener('click', async () => {
+            if (!pedidoActual) return;
+            const b = $('btn-guardar'); b.disabled = true;
+            try {
+                const resp = await fetch('{{ url_for("plazos.api_guardar") }}', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                    body: JSON.stringify(pedidoActual)
+                });
+                const data = await resp.json().catch(() => null);
+                if (data === null) { b.disabled = false; return mensajeGuardar('La página venció o la sesión se cerró. Recargala (F5) y probá de nuevo.', 'text-danger'); }
+                if (data.exito) {
+                    mensajeGuardar(data.ya_estaba ? 'Ese plazo ya estaba guardado.' : 'Guardado. Te vamos a avisar por mail.', 'text-success',
+                                   [['{{ url_for("plazos.mis_plazos") }}', 'Ver mis plazos']]);
+                } else {
+                    // Con el límite alcanzado se deja el botón apagado y se ofrece el camino para seguir
+                    mensajeGuardar(data.mensaje || 'No se pudo guardar el plazo.', 'text-danger',
+                                   data.tipo_error === 'limite_plazos' ? [['{{ url_for("plazos.mis_plazos") }}', 'Mis plazos'], ['{{ url_for("pagos.mostrar_planes") }}', 'Ver planes']] : []);
+                    if (data.tipo_error !== 'limite_plazos') b.disabled = false;
+                }
+            } catch (e) {
+                b.disabled = false; mensajeGuardar('Error de conexión. Intentá de nuevo.', 'text-danger');
+            }
+        });
+    }
     $('tipo_notificacion').addEventListener('change', actualizarAyuda);
     actualizarAyuda();
 

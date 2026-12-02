@@ -427,6 +427,35 @@ def registrar_evento(tipo, ruta=None):
         logging.getLogger(__name__).warning(f"No se pudo registrar el evento {tipo}/{ruta}: {e}")
 
 
+class PlazoGuardado(db.Model):
+    """
+    Plazo que una persona guardó desde el contador para que Foja le avise por mail
+    (rutas/plazos.py, modulos/plazos/avisos.py).
+
+    Guarda lo mínimo: el nombre que le puso (opcional, puede contener un número de
+    expediente), el vencimiento ya calculado y los datos para recalcular el "próximo
+    día hábil" (localidad y fuero). Los avisos ya enviados quedan marcados para no repetirlos.
+    Se borra solo 30 días después de vencido y al dar de baja la cuenta.
+    """
+
+    __tablename__ = 'plazos_guardados'
+
+    id = db.Column(db.Integer, primary_key=True)
+    # Sin FK a propósito (como EventoUso): la baja de cuenta los borra explícitamente
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    nombre = db.Column(db.String(200), nullable=True)
+    vencimiento = db.Column(db.Date, nullable=False, index=True)
+    gracia_hora = db.Column(db.String(5), nullable=True)   # '09:00' si hay hora de gracia
+    localidad = db.Column(db.String(120), nullable=True)
+    fuero = db.Column(db.String(30), nullable=True)
+    aviso_vispera = db.Column(db.Boolean, default=False, nullable=False)   # "el próximo día hábil vence"
+    aviso_dia = db.Column(db.Boolean, default=False, nullable=False)       # "hoy vence"
+    creado_en = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    def __repr__(self):
+        return f'<PlazoGuardado {self.id} user={self.user_id} vence={self.vencimiento}>'
+
+
 # ════════════════════════════════════════════════════════════════════════════
 #  MODELOS DE JURISPRUDENCIA (STJER)
 # ════════════════════════════════════════════════════════════════════════════
