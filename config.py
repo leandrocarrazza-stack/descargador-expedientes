@@ -274,6 +274,15 @@ PLAZOS_SYNC_AUTO = os.getenv('PLAZOS_SYNC_AUTO', 'true' if FLASK_ENV == 'product
 # el admin puede forzarla con "Sincronizar ahora" en /admin/calendario.
 PLAZOS_SYNC_DIAS = float(os.getenv('PLAZOS_SYNC_DIAS', '15'))
 
+# Avisos por mail de los plazos guardados (modulos/plazos/avisos.py). Solo se activan solos en
+# Render (que define la variable RENDER), así una PC de desarrollo nunca manda mails de verdad.
+# PLAZOS_AVISOS_AUTO=true/false lo fuerza en cualquier entorno.
+PLAZOS_AVISOS_AUTO = os.getenv('PLAZOS_AVISOS_AUTO', 'true' if os.getenv('RENDER') else 'false').lower() == 'true'
+# Hora (de Argentina) desde la que se mandan los avisos de cada día
+PLAZOS_AVISOS_HORA = int(os.getenv('PLAZOS_AVISOS_HORA', '7'))
+# Cuántos plazos activos puede guardar una cuenta sin créditos (con créditos o admin: sin límite práctico)
+PLAZOS_LIMITE_GRATIS = int(os.getenv('PLAZOS_LIMITE_GRATIS', '3'))
+
 # ═══════════════════════════════════════════════════════════════════════════
 #  EMAIL (Flask-Mail / SMTP)
 # ═══════════════════════════════════════════════════════════════════════════
