@@ -288,9 +288,24 @@ def test_calendario_admin():
     check("el día manual se descuenta en el cómputo (vence 14/10)", r.get_json()['resultado']['vencimiento'] == '2026-10-14',
           r.get_json()['resultado']['vencimiento'])
 
-    admin.post(f'/admin/calendario/{fila_id}/activo')
+    admin.post(f'/admin/calendario/{fila_id}/activo', data={'activo': '0'})
     r = comun.post('/plazos/api/calcular', json={**BODY})
     check("desactivado, deja de descontarse (vuelve al 13/10)", r.get_json()['resultado']['vencimiento'] == '2026-10-13')
+
+    # El botón manda el estado deseado: repetir el mismo pedido (doble clic) no lo invierte
+    admin.post(f'/admin/calendario/{fila_id}/activo', data={'activo': '0'})
+    with app.app_context():
+        check("desactivar dos veces sigue desactivado (doble clic)", DiaInhabil.query.get(fila_id).activo is False)
+    admin.post(f'/admin/calendario/{fila_id}/activo', data={'activo': '1'})
+    admin.post(f'/admin/calendario/{fila_id}/activo', data={'activo': '1'})
+    with app.app_context():
+        check("activar dos veces sigue activado (doble clic)", DiaInhabil.query.get(fila_id).activo is True)
+    r = comun.post('/plazos/api/calcular', json={**BODY})
+    check("reactivado, vuelve a descontarse (14/10)", r.get_json()['resultado']['vencimiento'] == '2026-10-14')
+    r = admin.post(f'/admin/calendario/{fila_id}/activo')
+    with app.app_context():
+        check("pedido sin estado → no cambia nada", r.status_code == 302 and DiaInhabil.query.get(fila_id).activo is True)
+    admin.post(f'/admin/calendario/{fila_id}/activo', data={'activo': '0'})   # se deja desactivado para el resto del test
 
     r = admin.post('/admin/calendario/nuevo', data={'desde': '2026-10-14', 'tipo': 'inhabil_judicial', 'motivo': '',
                                                     'alcance': 'provincia'})

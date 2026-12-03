@@ -265,11 +265,21 @@ def calendario_nuevo():
 @login_required
 @requiere_admin
 def calendario_activar(dia_id):
-    """Activa/desactiva un registro (útil para anular algo que cargó el sincronizador)."""
+    """
+    Activa/desactiva un registro (útil para anular algo que cargó el sincronizador).
+    El formulario manda el estado que se quiere ('1' = activar, '0' = desactivar) en vez de
+    invertir el actual: así un doble clic o una pantalla desactualizada no lo dejan al revés.
+    """
     dia = DiaInhabil.query.get_or_404(dia_id)
-    dia.activo = not dia.activo
+    deseado = request.form.get('activo')
+    if deseado not in ('0', '1'):
+        flash('Pedido inválido: falta indicar si activar o desactivar.', 'error')
+        return redirect(url_for('admin.calendario', anio=dia.fecha_desde.year))
+    dia.activo = (deseado == '1')
     db.session.commit()
     invalidar_calendario()
+    logger.info(f"Admin {current_user.email} {'activó' if dia.activo else 'desactivó'} el inhábil {dia.id} "
+                f"({dia.fecha_desde}, {dia.motivo[:60]})")
     return redirect(url_for('admin.calendario', anio=dia.fecha_desde.year))
 
 

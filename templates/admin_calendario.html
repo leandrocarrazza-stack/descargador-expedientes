@@ -12,7 +12,9 @@
     .section-card-body { padding: 1.25rem 1.5rem; }
     .tabla-cal { font-size: .84rem; margin: 0; }
     .tabla-cal th { background: var(--cream-soft); color: var(--navy); white-space: nowrap; }
-    .tabla-cal tr.inactivo td { opacity: .5; }
+    /* Fila desactivada: se atenúa el contenido, pero NO la última celda (el botón "Activar" tiene que verse clickeable) */
+    .tabla-cal tr.inactivo td:not(:last-child) { opacity: .5; }
+    .chip.off { background: #e2e3e5; color: #41464b; }
     .chip { display: inline-block; font-size: .7rem; padding: .15em .55em; border-radius: 6px; background: #e8eef7; color: var(--navy-700); font-weight: 600; }
     .chip.manual { background: #fdecc8; color: #7a5a00; }
     .chip.aviso { background: #f6dede; color: #7d2a22; }
@@ -55,12 +57,14 @@
                             {% if d.alcance == 'provincia' %}Provincia{% elif d.alcance == 'departamento' %}Dpto. {{ d.departamento }}{% else %}{{ d.localidad or '—' }}{% endif %}
                             {% if d.fuero %}<span class="chip">{{ fueros.get(d.fuero, d.fuero) }}</span>{% endif %}
                             {% if not d.descuenta %}<span class="chip aviso">solo aviso</span>{% endif %}
+                            {% if not d.activo %}<span class="chip off">desactivado: no cuenta en el cómputo</span>{% endif %}
                         </td>
                         <td><span class="chip {{ 'manual' if d.fuente == 'manual' else '' }}">{{ 'manual' if d.fuente == 'manual' else 'automático' }}</span></td>
                         <td class="text-end">
                             <form method="post" action="{{ url_for('admin.calendario_activar', dia_id=d.id) }}" class="d-inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <button class="btn btn-sm btn-outline-secondary" type="submit">{{ 'Desactivar' if d.activo else 'Activar' }}</button>
+                                <input type="hidden" name="activo" value="{{ '0' if d.activo else '1' }}">
+                                <button class="btn btn-sm {{ 'btn-outline-secondary' if d.activo else 'btn-success' }}" type="submit">{{ 'Desactivar' if d.activo else 'Activar' }}</button>
                             </form>
                             {% if d.fuente == 'manual' %}
                             <form method="post" action="{{ url_for('admin.calendario_eliminar', dia_id=d.id) }}" class="d-inline" onsubmit="return confirm('¿Borrar este día?');">
