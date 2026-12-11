@@ -87,11 +87,48 @@ def test_fallback_sin_qpdf_rechaza_pdf_grande():
         check("rechaza con ErrorUnificacion en vez de arriesgar RAM", lanzo)
 
 
+def _simular_qpdf(codigo, escribir_salida):
+    """Reemplaza subprocess.run: simula qpdf terminando con `codigo`."""
+    def falso_run(cmd, **kwargs):
+        if escribir_salida:
+            Path(cmd[-1]).write_bytes(b'%PDF-1.4 simulado')
+        return mock.Mock(returncode=codigo, stderr='WARNING: objeto dañado')
+    return mock.patch.object(unificacion_mod.subprocess, 'run', side_effect=falso_run)
+
+
+def test_qpdf_codigo_3_con_salida_es_valido():
+    # Caso real (Foja, dic-2026): el PDF previo traía un objeto dañado, qpdf lo
+    # reparó, generó la salida y terminó con código 3 (advertencias).
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        base, delta, salida = tmp / 'base.pdf', tmp / 'delta.pdf', tmp / 'salida.pdf'
+        with mock.patch.object(unificacion_mod.shutil, 'which', return_value='qpdf'), \
+             _simular_qpdf(3, escribir_salida=True):
+            resultado = anexar_con_qpdf(base, delta, salida)
+        check("qpdf código 3 con salida generada no es error", resultado == salida)
+
+
+def test_qpdf_codigo_2_sigue_siendo_error():
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        base, delta, salida = tmp / 'base.pdf', tmp / 'delta.pdf', tmp / 'salida.pdf'
+        lanzo = False
+        with mock.patch.object(unificacion_mod.shutil, 'which', return_value='qpdf'), \
+             _simular_qpdf(2, escribir_salida=False):
+            try:
+                anexar_con_qpdf(base, delta, salida)
+            except ErrorUnificacion:
+                lanzo = True
+        check("qpdf código 2 (error real) sigue levantando ErrorUnificacion", lanzo)
+
+
 if __name__ == '__main__':
     print("=" * 70)
     print(" TESTS DE anexar_con_qpdf (LOTE 5)")
     print("=" * 70)
 
+    test_qpdf_codigo_3_con_salida_es_valido()
+    test_qpdf_codigo_2_sigue_siendo_error()
     test_anexar_con_qpdf_real()
     test_fallback_sin_qpdf_pdf_chico()
     test_fallback_sin_qpdf_rechaza_pdf_grande()

@@ -61,7 +61,12 @@ def anexar_con_qpdf(pdf_base: Path, pdf_delta: Path, salida: Path, timeout: int 
         except subprocess.TimeoutExpired as e:
             raise ErrorUnificacion(f"qpdf superó el timeout de {timeout}s uniendo {pdf_base.name} + {pdf_delta.name}") from e
 
-        if resultado.returncode != 0:
+        # Código 3 = "terminó con advertencias": qpdf reparó algo del PDF de
+        # entrada (típico: un objeto dañado en el PDF previo) y SÍ generó la
+        # salida ("output may still be valid"). Sólo 2 es error real.
+        if resultado.returncode == 3 and salida.exists():
+            logger.warning(f"qpdf terminó con advertencias uniendo {pdf_base.name} + {pdf_delta.name}: {resultado.stderr[:300]}")
+        elif resultado.returncode != 0:
             raise ErrorUnificacion(
                 f"qpdf falló (código {resultado.returncode}) uniendo {pdf_base.name} + {pdf_delta.name}: "
                 f"{resultado.stderr[:300]}"
