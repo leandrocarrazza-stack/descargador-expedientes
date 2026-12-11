@@ -520,6 +520,12 @@ class DescargadorArchivos:
     # Etiqueta de Material-UI TablePagination: "1–10 de 213".
     # El guión puede venir como -, – (en dash) o — (em dash) según la versión.
     _SELECTORES_TOTAL_FILAS = (
+        # Paginador propio de Mesa Virtual (visto en vivo, dic-2026):
+        # <div class="Pagination-pagination"><span class="Pagination-rowsLabel">1-10 de 81</span>.
+        # Sin este selector, la lectura estricta (actualización incremental)
+        # no encontraba el total y abortaba con "No pudimos confirmar el estado".
+        "span.Pagination-rowsLabel",
+        "[class*='Pagination-rowsLabel']",
         "p.MuiTablePagination-displayedRows",
         "p.MuiTablePagination-caption",                  # MUI v4
         "[class*='MuiTablePagination-displayedRows']",
