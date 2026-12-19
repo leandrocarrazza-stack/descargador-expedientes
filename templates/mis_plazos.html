@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block titulo %}Mis plazos · Foja{% endblock %}
+
+{% block estilos_extra %}
+{% include "_plazos_estilos.html" %}
+<style>
+    .mp-hero {
+        background: linear-gradient(180deg, var(--navy) 0%, var(--navy-800) 100%);
+        color: var(--cream);
+        padding: 3rem 0 2.5rem;
+    }
+    .mp-hero h1 { color: var(--cream); margin: .5rem 0 .75rem; }
+    .mp-hero .subtitle { color: rgba(245, 241, 232, 0.75); max-width: 680px; }
+    .tabla-mp td, .tabla-mp th { padding: .75rem 1rem; vertical-align: middle; }
+    .tabla-mp .nombre { font-weight: 600; }
+    .tabla-mp .vence { color: var(--muted); font-size: .9rem; }
+    .cuando { font-family: var(--font-mono); font-size: .78rem; letter-spacing: .04em; white-space: nowrap; }
+    .cuando.urgente { color: #b3261e; font-weight: 600; }
+    .tabla-mp.vencidos td { color: var(--muted); }
+</style>
+{% endblock %}
+
+{% block contenido %}
+<div class="mp-hero">
+    <div class="container">
+        <span class="eyebrow" style="color: var(--gold);">Avisos por mail</span>
+        <h1>Mis plazos</h1>
+        <p class="subtitle mb-0">Foja te manda un mail el día hábil anterior al vencimiento y otro la mañana en que vence.</p>
+    </div>
+</div>
+
+<div class="container foja-page" style="max-width: 920px;">
+
+    <div class="section-card">
+        <div class="section-card-header">
+            <i class="bi bi-bell icon-sm"></i> Plazos activos
+            {% if limite %}<span class="fw-normal" style="color: rgba(245, 241, 232, 0.65);">· {{ activos|length }} de {{ limite }}</span>{% endif %}
+        </div>
+        {% if activos %}
+        <div class="table-responsive">
+            <table class="table tabla-mp align-middle mb-0">
+                <tbody>
+                {% for p in activos %}
+                    <tr>
+                        <td>
+                            <div class="nombre">{{ p.nombre or 'Plazo sin nombre' }}</div>
+                            <div class="vence">{{ p.vence }}{% if p.gracia_hora %} · hora de gracia hasta las {{ p.gracia_hora }}{% endif %}</div>
+                        </td>
+                        <td class="cuando {{ 'urgente' if p.urgente else '' }}">{{ p.cuando }}</td>
+                        <td class="text-end">
+                            <form method="post" action="{{ url_for('plazos.eliminar_plazo', plazo_id=p.id) }}"
+                                  onsubmit="return confirm('¿Quitar este plazo? Dejás de recibir avisos.');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Quitar este plazo"><i class="bi bi-trash"></i> Quitar</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="section-card-body">
+            <p class="mb-3">Todavía no guardaste ningún plazo. Calculá uno y tocá "Guardar y avisarme por mail".</p>
+            <a href="{{ url_for('plazos.calculadora') }}" class="btn-foja">Calcular un plazo</a>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if limite and activos|length >= limite %}
+    <div class="section-card">
+        <div class="section-card-body">
+            <p class="mb-2"><strong>Llegaste al límite de plazos guardados de la cuenta gratuita.</strong></p>
+            <p class="mb-3">Con créditos en tu cuenta guardás todos los que necesites. También podés quitar alguno que ya no te interese.</p>
+            <a href="{{ url_for('pagos.mostrar_planes') }}" class="btn-foja">Ver planes</a>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if vencidos %}
+    <div class="section-card">
+        <div class="section-card-header"><i class="bi bi-clock-history icon-sm"></i> Vencidos recientemente</div>
+        <div class="table-responsive">
+            <table class="table tabla-mp vencidos align-middle mb-0">
+                <tbody>
+                {% for p in vencidos %}
+                    <tr>
+                        <td><div class="nombre">{{ p.nombre or 'Plazo sin nombre' }}</div><div class="vence">{{ p.vence }}</div></td>
+                        <td class="cuando">{{ p.cuando }}</td>
+                        <td class="text-end">
+                            <form method="post" action="{{ url_for('plazos.eliminar_plazo', plazo_id=p.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Quitar"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="section-card">
+        <div class="section-card-body">
+            <ul class="legal mb-0" style="font-size: .9rem;">
+                <li>Guardamos solo el nombre que le pongas, la fecha de vencimiento y la localidad y el fuero que elegiste. Los plazos se borran solos 30 días después de vencer, y todos al dar de baja tu cuenta.</li>
+                <li><strong>Herramienta orientativa.</strong> Los avisos no reemplazan tu agenda: verificá siempre el vencimiento en el expediente. Si el STJER declara un día inhábil después de que guardaste el plazo, volvé a calcularlo.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+{% endblock %}

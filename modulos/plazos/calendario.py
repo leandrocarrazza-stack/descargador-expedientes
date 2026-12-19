@@ -8,6 +8,8 @@ así se puede testear sin Flask. `cargar_calendario()` arma una a partir de
 la tabla DiaInhabil.
 """
 
+import threading
+import time
 from datetime import date, timedelta
 
 from modulos.plazos import reglas
@@ -78,6 +80,24 @@ class Calendario:
         return [e for e in self.entradas_del_dia(fecha)
                 if e.descuenta and self._rige(e, localidad, fuero)]
 
+    def periodos_provinciales(self, anio):
+        """
+        Feriados, inhábiles judiciales y ferias que rigen para TODA la provincia y todos los
+        fueros, uno por entrada (una feria de varios días es un solo período). Devuelve
+        [{'desde': date, 'hasta': date, 'motivo': str}] ordenado por fecha, recortado al año
+        y sin repetidos (la misma fecha y motivo puede venir de las reglas y del sitio del STJER).
+        Sirve para la página pública de feriados.
+        """
+        self._indice(anio)   # asegura que el año esté indexado
+        primero, ultimo = date(anio, 1, 1), date(anio, 12, 31)
+        vistos = {}
+        for entradas in self._indice(anio).values():
+            for e in entradas:
+                if e.descuenta and e.alcance == 'provincia' and not e.fuero:
+                    desde, hasta = max(e.desde, primero), min(e.hasta, ultimo)
+                    vistos[(desde, hasta, e.motivo)] = None
+        return [{'desde': d, 'hasta': h, 'motivo': m} for d, h, m in sorted(vistos)]
+
     # ── API principal ────────────────────────────────────────────────────
     def motivo_inhabil(self, fecha, localidad=None, fuero=None):
         """Texto con el motivo por el que el día es inhábil, o None si es hábil."""
@@ -144,8 +164,31 @@ class Calendario:
         return salida
 
 
+# El calendario se guarda en memoria unos minutos: leer toda la tabla DiaInhabil y rearmar el
+# índice de días en cada cálculo es lo más pesado de un pedido, y casi nunca cambia.
+# Se renueva solo al vencer el tiempo y al instante cuando alguien lo modifica
+# (invalidar_calendario(), que llaman el panel admin y el sincronizador con el STJER).
+CACHE_SEGUNDOS = 300
+_cache = {'app': None, 'calendario': None, 'vence': 0.0}
+_cache_lock = threading.Lock()
+
+
+def invalidar_calendario():
+    """Descarta el calendario en memoria: el próximo cálculo lo vuelve a leer de la base."""
+    with _cache_lock:
+        _cache['calendario'] = None
+
+
 def cargar_calendario():
-    """Arma un Calendario con las entradas guardadas en la base (tabla DiaInhabil)."""
+    """Calendario con las entradas guardadas en la base (tabla DiaInhabil), reusado por unos minutos."""
+    from flask import current_app
+    app = current_app._get_current_object()
+    with _cache_lock:
+        if _cache['calendario'] is not None and _cache['app'] is app and time.monotonic() < _cache['vence']:
+            return _cache['calendario']
     from modulos.models import DiaInhabil
     q = DiaInhabil.query.filter_by(activo=True)
-    return Calendario([f.a_entrada() for f in q.all()])
+    calendario = Calendario([f.a_entrada() for f in q.all()])
+    with _cache_lock:
+        _cache.update(app=app, calendario=calendario, vence=time.monotonic() + CACHE_SEGUNDOS)
+    return calendario

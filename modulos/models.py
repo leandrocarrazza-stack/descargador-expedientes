@@ -385,6 +385,77 @@ class CompraCreditos(db.Model):
         }
 
 
+class EventoUso(db.Model):
+    """
+    Evento de uso para las estadísticas del panel admin (/admin/estadisticas).
+
+    Guarda solo lo mínimo: qué pasó ('visita' o 'plazo_calculado'), en qué
+    sección, cuándo y, si había sesión, el usuario. No guarda IP ni el
+    contenido de lo que el usuario calculó.
+    """
+
+    __tablename__ = 'eventos_uso'
+
+    id = db.Column(db.Integer, primary_key=True)
+    tipo = db.Column(db.String(30), nullable=False, index=True)
+    ruta = db.Column(db.String(60), nullable=True)
+    # Sin FK a propósito (como referido_por_id): borrar un usuario no debe fallar por esto
+    user_id = db.Column(db.Integer, nullable=True, index=True)
+    creado_en = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
+
+    def __repr__(self):
+        return f'<EventoUso {self.tipo} {self.ruta}>'
+
+
+def registrar_evento(tipo, ruta=None):
+    """
+    Anota un evento de uso. Nunca levanta excepciones: si falla el guardado,
+    se deja un aviso en el log y la página sigue funcionando normalmente.
+
+    Usa una conexión propia (db.engine), NO db.session: así no hace commit ni
+    rollback de la sesión del pedido en curso ni recarga los objetos que la
+    vista ya leyó, y no se cruza con las descargas que corren en otros hilos.
+    """
+    import logging
+    try:
+        from flask_login import current_user
+        user_id = current_user.id if current_user and current_user.is_authenticated else None
+        with db.engine.begin() as conn:
+            conn.execute(EventoUso.__table__.insert().values(
+                tipo=tipo, ruta=ruta, user_id=user_id, creado_en=datetime.utcnow()))
+    except Exception as e:
+        logging.getLogger(__name__).warning(f"No se pudo registrar el evento {tipo}/{ruta}: {e}")
+
+
+class PlazoGuardado(db.Model):
+    """
+    Plazo que una persona guardó desde el contador para que Foja le avise por mail
+    (rutas/plazos.py, modulos/plazos/avisos.py).
+
+    Guarda lo mínimo: el nombre que le puso (opcional, puede contener un número de
+    expediente), el vencimiento ya calculado y los datos para recalcular el "próximo
+    día hábil" (localidad y fuero). Los avisos ya enviados quedan marcados para no repetirlos.
+    Se borra solo 30 días después de vencido y al dar de baja la cuenta.
+    """
+
+    __tablename__ = 'plazos_guardados'
+
+    id = db.Column(db.Integer, primary_key=True)
+    # Sin FK a propósito (como EventoUso): la baja de cuenta los borra explícitamente
+    user_id = db.Column(db.Integer, nullable=False, index=True)
+    nombre = db.Column(db.String(200), nullable=True)
+    vencimiento = db.Column(db.Date, nullable=False, index=True)
+    gracia_hora = db.Column(db.String(5), nullable=True)   # '09:00' si hay hora de gracia
+    localidad = db.Column(db.String(120), nullable=True)
+    fuero = db.Column(db.String(30), nullable=True)
+    aviso_vispera = db.Column(db.Boolean, default=False, nullable=False)   # "el próximo día hábil vence"
+    aviso_dia = db.Column(db.Boolean, default=False, nullable=False)       # "hoy vence"
+    creado_en = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    def __repr__(self):
+        return f'<PlazoGuardado {self.id} user={self.user_id} vence={self.vencimiento}>'
+
+
 # ════════════════════════════════════════════════════════════════════════════
 #  MODELOS DE JURISPRUDENCIA (STJER)
 # ════════════════════════════════════════════════════════════════════════════

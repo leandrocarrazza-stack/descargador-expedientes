@@ -16,6 +16,7 @@ from flask_login import login_required, current_user
 from modulos.database import db
 from modulos.models import User, MensajeContacto, DiaInhabil, CalendarioSyncLog
 from modulos.extensions import csrf, limiter
+from modulos.plazos.calendario import invalidar_calendario
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,15 @@ def panel():
     mensajes = MensajeContacto.query.order_by(MensajeContacto.creado_en.desc()).all()
     no_leidos = sum(1 for m in mensajes if not m.leido)
     return render_template('admin_panel.html', usuarios=usuarios, mensajes=mensajes, no_leidos=no_leidos)
+
+
+@admin_bp.route('/estadisticas', methods=['GET'])
+@login_required
+@requiere_admin
+def estadisticas():
+    """Estadísticas de uso: totales, evolución mensual, rankings (modulos/estadisticas.py)."""
+    from modulos.estadisticas import calcular_estadisticas
+    return render_template('admin_estadisticas.html', est=calcular_estadisticas())
 
 
 @admin_bp.route('/promo/recomenda.csv', methods=['GET'])
@@ -245,6 +255,7 @@ def calendario_nuevo():
         localidad=localidad, departamento=departamento, fuero=fuero, descuenta=True, fuente='manual',
         fuente_url=fuente_url or None))
     db.session.commit()
+    invalidar_calendario()   # el contador usa el día nuevo enseguida
     logger.info(f"Admin {current_user.email} cargó inhábil manual {desde}..{hasta} ({motivo})")
     flash('Día cargado', 'success')
     return redirect(url_for('admin.calendario', anio=desde.year))
@@ -254,10 +265,21 @@ def calendario_nuevo():
 @login_required
 @requiere_admin
 def calendario_activar(dia_id):
-    """Activa/desactiva un registro (útil para anular algo que cargó el sincronizador)."""
+    """
+    Activa/desactiva un registro (útil para anular algo que cargó el sincronizador).
+    El formulario manda el estado que se quiere ('1' = activar, '0' = desactivar) en vez de
+    invertir el actual: así un doble clic o una pantalla desactualizada no lo dejan al revés.
+    """
     dia = DiaInhabil.query.get_or_404(dia_id)
-    dia.activo = not dia.activo
+    deseado = request.form.get('activo')
+    if deseado not in ('0', '1'):
+        flash('Pedido inválido: falta indicar si activar o desactivar.', 'error')
+        return redirect(url_for('admin.calendario', anio=dia.fecha_desde.year))
+    dia.activo = (deseado == '1')
     db.session.commit()
+    invalidar_calendario()
+    logger.info(f"Admin {current_user.email} {'activó' if dia.activo else 'desactivó'} el inhábil {dia.id} "
+                f"({dia.fecha_desde}, {dia.motivo[:60]})")
     return redirect(url_for('admin.calendario', anio=dia.fecha_desde.year))
 
 
@@ -273,4 +295,5 @@ def calendario_eliminar(dia_id):
     else:
         db.session.delete(dia)
         db.session.commit()
+        invalidar_calendario()
     return redirect(url_for('admin.calendario', anio=anio))

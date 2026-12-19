@@ -48,6 +48,10 @@ def _safe_next(url: str, default: str = '/descargas/expediente') -> str:
     parsed = urlparse(url)
     if parsed.scheme or parsed.netloc:
         return default
+    # Tiene que ser una ruta del propio sitio: "//otro.com" y "/\otro.com" los navegadores los
+    # interpretan como otro dominio aunque urlparse no los vea así
+    if not url.startswith('/') or url.startswith('//') or '\\' in url:
+        return default
     return url
 
 
@@ -75,6 +79,10 @@ def signup():
         # para anotarlo cuando la persona termine de crear la cuenta.
         if request.args.get('ref'):
             session['ref'] = request.args['ref']
+        # Cuántos llegan al registro desde el contador de plazos (se ve en /admin/estadisticas)
+        if request.args.get('desde') == 'plazos':
+            from modulos.models import registrar_evento
+            registrar_evento('visita', 'signup_plazos')
         return render_template('signup.html')
 
     # Si es POST, crear la cuenta
@@ -151,7 +159,11 @@ def login():
     """
     # Si es GET, retornar el formulario
     if request.method == 'GET':
-        return render_template('login.html')
+        # Después de iniciar sesión se vuelve a donde se venía (ej. el contador de plazos)
+        next_url = _safe_next(request.args.get('next', ''))
+        if next_url.startswith('/auth/'):   # ej. /auth/logout: volver ahí cerraría la sesión recién abierta
+            next_url = '/descargas/expediente'
+        return render_template('login.html', next_url=next_url)
 
     # Si es POST, iniciar sesión
     try:

@@ -154,14 +154,6 @@ def test_exportador():
                   and len(list(Path(tmp).iterdir())) == 1)
 
 
-def test_acceso_por_credito():
-    from rutas.plazos import tiene_acceso
-    check("con crédito entra", tiene_acceso(User(creditos_disponibles=1, is_admin=False)))
-    check("sin crédito no entra", not tiene_acceso(User(creditos_disponibles=0, is_admin=False)))
-    check("haber comprado antes ya no alcanza", not tiene_acceso(User(creditos_disponibles=0, plan_max_comprado='matricula', is_admin=False)))
-    check("admin siempre entra", tiene_acceso(User(creditos_disponibles=0, is_admin=True)))
-
-
 if __name__ == '__main__':
     print("=" * 70)
     print(" TESTS DE MAILS PROMOCIONALES")
@@ -171,7 +163,6 @@ if __name__ == '__main__':
     test_ejemplo_del_mail_coincide_con_el_motor()
     test_baja()
     test_exportador()
-    test_acceso_por_credito()
     print("\n" + "=" * 70)
     if _fallos:
         print(f" {len(_fallos)} FALLA(S): " + ", ".join(_fallos))

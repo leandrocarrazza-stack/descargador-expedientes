@@ -21,7 +21,7 @@ import config
 from modulos.baja_cuenta import BajaNoPermitida, dar_de_baja, resumen_baja
 from modulos.database import db
 from modulos.models import (
-    CompraCreditos, ExpedienteDescargado, MensajeContacto,
+    CompraCreditos, ExpedienteDescargado, MensajeContacto, PlazoGuardado,
     SesionUsuarioMV, TokenResetPassword, User,
 )
 from modulos.storage import StorageLocal
@@ -115,6 +115,22 @@ def test_baja_sin_compras_elimina_todo(entorno):
     assert storage.existe(f"usuarios/{oid}/expedientes/huerfano.pdf")
     assert _filas(oid)['expedientes'] == 1 and _filas(oid)['sesion'] == 1
     assert MensajeContacto.query.filter(MensajeContacto.email.ilike('otro@ejemplo.com')).count() == 2
+
+
+def test_baja_borra_los_plazos_guardados(entorno):
+    from datetime import date
+    _, storage, output = entorno
+    u = _usuario('ana@ejemplo.com', storage=storage, output=output)
+    otro = _usuario('otro@ejemplo.com', storage=storage, output=output)
+    for uid in (u.id, otro.id):
+        db.session.add(PlazoGuardado(user_id=uid, nombre='Contestación', vencimiento=date(2030, 1, 7)))
+    db.session.commit()
+    uid, oid = u.id, otro.id
+
+    dar_de_baja(u, storage=storage, output_dir=output)
+
+    assert PlazoGuardado.query.filter_by(user_id=uid).count() == 0
+    assert PlazoGuardado.query.filter_by(user_id=oid).count() == 1   # los de otra persona siguen
 
 
 def test_baja_con_compras_anonimiza_y_conserva_las_compras(entorno):

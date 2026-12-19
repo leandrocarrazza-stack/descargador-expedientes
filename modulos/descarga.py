@@ -23,14 +23,7 @@ from modulos.modelos import Archivo, Movimiento
 from modulos.conversion import memoria_disponible_mb
 from modulos.concurrencia import UMBRAL_RAM_NAVEGADOR_MB
 from modulos.progreso import PROGRESO_CADA_N_ARCHIVOS
-
-def _es_pagina_login(url):
-    """True si `url` es la pantalla de login del SSO. Mira solo dominio y ruta: el fragmento (#state=...&iss=...ol-sso...)
-    que deja Keycloak al volver a la página NO cuenta (antes daba falsos 'sesión expirada')."""
-    from urllib.parse import urlparse
-    p = urlparse(url or "")
-    return "ol-sso" in p.netloc or "/login" in p.path
-
+from modulos.url_login import url_es_login
 
 logger = crear_logger(__name__)
 
@@ -527,6 +520,12 @@ class DescargadorArchivos:
     # Etiqueta de Material-UI TablePagination: "1–10 de 213".
     # El guión puede venir como -, – (en dash) o — (em dash) según la versión.
     _SELECTORES_TOTAL_FILAS = (
+        # Paginador propio de Mesa Virtual (visto en vivo, dic-2026):
+        # <div class="Pagination-pagination"><span class="Pagination-rowsLabel">1-10 de 81</span>.
+        # Sin este selector, la lectura estricta (actualización incremental)
+        # no encontraba el total y abortaba con "No pudimos confirmar el estado".
+        "span.Pagination-rowsLabel",
+        "[class*='Pagination-rowsLabel']",
         "p.MuiTablePagination-displayedRows",
         "p.MuiTablePagination-caption",                  # MUI v4
         "[class*='MuiTablePagination-displayedRows']",
@@ -1297,7 +1296,7 @@ class DescargadorArchivos:
                             url_actual = driver.current_url
                         except Exception:
                             pass
-                        if _es_pagina_login(url_actual):
+                        if url_es_login(url_actual):
                             print(f"         [AUTH] Redirigido a login tras el click (sesión expirada), abortando")
                             self._ultimo_fallo_fue_auth = True
                             return False
@@ -1591,10 +1590,10 @@ class DescargadorArchivos:
                 # de abortar, para no confundir un rebote transitorio del SSO
                 # con una sesión realmente vencida.
                 url_actual = driver.current_url
-                if _es_pagina_login(url_actual):
+                if url_es_login(url_actual):
                     time.sleep(2)
                     url_actual = driver.current_url
-                    if _es_pagina_login(url_actual):
+                    if url_es_login(url_actual):
                         raise Exception(f"SESION_MV_EXPIRADA: sesión expirada durante descarga (pág {pagina_actual}, URL: {url_actual[:80]})")
 
                 # IMPORTANTE: Esperar a que cargue la tabla completamente
