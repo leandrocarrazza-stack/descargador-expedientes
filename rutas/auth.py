@@ -288,7 +288,10 @@ def _enviar_email_reset(email, reset_url):
         logger.info(f"Email de reset enviado a {email[:2]}**")
     except Exception as e:
         logger.warning(f"No se pudo enviar email de reset (¿MAIL_USERNAME configurado?): {e}")
-        logger.info(f"[DEV] Link de reset: {reset_url}")
+        # El link contiene el token: en producción NO va a los logs (quien los lea
+        # podría tomar la cuenta). Solo en desarrollo, para poder probar sin SMTP.
+        if config.FLASK_ENV != 'production':
+            logger.info(f"[DEV] Link de reset: {reset_url}")
 
 
 @auth_bp.route('/olvide-contrasena', methods=['GET', 'POST'])
@@ -324,7 +327,11 @@ def olvide_contrasena():
 
         # Si el usuario existe, enviar el email con el link
         if token:
-            reset_url = url_for('auth.reset_contrasena', token=token, _external=True)
+            # Con BASE_URL y no con el Host del request: sin ProxyFix, detrás de Render
+            # el link salía http://, y un Host falsificado en el POST permitía
+            # mandar a la víctima un link de reset apuntando a otro dominio.
+            from modulos.emails import _url_absoluta
+            reset_url = _url_absoluta('auth.reset_contrasena', token=token)
             _enviar_email_reset(email, reset_url)
 
         # Respuesta genérica para no revelar si el email existe
