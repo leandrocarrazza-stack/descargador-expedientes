@@ -290,6 +290,10 @@ PLAZOS_LIMITE_GRATIS = int(os.getenv('PLAZOS_LIMITE_GRATIS', '3'))
 MAIL_SERVER = os.getenv('MAIL_SERVER', 'smtp.gmail.com')
 MAIL_PORT = int(os.getenv('MAIL_PORT', 587))
 MAIL_USE_TLS = os.getenv('MAIL_USE_TLS', 'true').lower() == 'true'
+# Puerto 465 de Gmail usa SSL directo (no STARTTLS): MAIL_USE_SSL=true y MAIL_USE_TLS=false
+MAIL_USE_SSL = os.getenv('MAIL_USE_SSL', 'false').lower() == 'true'
+# Segundos máximos de espera al servidor SMTP (evita que un envío cuelgue el request)
+MAIL_TIMEOUT = int(os.getenv('MAIL_TIMEOUT', 20))
 MAIL_USERNAME = os.getenv('MAIL_USERNAME', '')
 MAIL_PASSWORD = os.getenv('MAIL_PASSWORD', '')
 MAIL_DEFAULT_SENDER = os.getenv('MAIL_DEFAULT_SENDER', MAIL_USERNAME)

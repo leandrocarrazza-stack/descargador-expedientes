@@ -37,8 +37,10 @@ def formulario():
 
 @contacto_bp.route('/', methods=['POST'])
 def enviar():
-    nombre = request.form.get('nombre', '').strip()
-    email = request.form.get('email', '').strip().lower()
+    # nombre y email van a cabeceras del mail (asunto, Reply-To): sin saltos de línea,
+    # que Flask-Mail rechaza (BadHeaderError) y el aviso al soporte se perdía en silencio.
+    nombre = ' '.join(request.form.get('nombre', '').split())
+    email = ''.join(request.form.get('email', '').split()).lower()
     asunto = request.form.get('asunto', '').strip()
     mensaje = request.form.get('mensaje', '').strip()
 
@@ -105,4 +107,5 @@ def _enviar_email_contacto(nombre, email_remitente, asunto, mensaje):
         mail.send(msg)
         logger.info(f"Email de contacto enviado a {destino} — remitente: {email_remitente}")
     except Exception as e:
-        logger.error(f"Error al enviar email de contacto: {e}")
+        # El mensaje ya quedó guardado en la base (MensajeContacto), pero hay que verlo en el log
+        logger.error(f"Error al enviar email de contacto (queda en la base, no llegó al mail): {e}", exc_info=True)

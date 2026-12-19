@@ -186,7 +186,7 @@ def test_csv_recomenda():
     filas = list(csv.DictReader(io.StringIO(texto.lstrip('\ufeff'))))
     emails = sorted(f['email'] for f in filas)
     check("CSV recomenda: incluye a todos salvo bajas y emails inválidos (también sin créditos)",
-          emails == ['admin@foja.com', 'comun@foja.com', 'cero@foja.com'], emails)
+          emails == ['admin@foja.com', 'cero@foja.com', 'comun@foja.com'], emails)
     cero = next(f for f in filas if f['email'] == 'cero@foja.com')
     check("CSV recomenda: lleva el link personal y el de WhatsApp",
           cero['url_referido'] == link_cero and cero['url_whatsapp'].startswith('https://wa.me/?text='))

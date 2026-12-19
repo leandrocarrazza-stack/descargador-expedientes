@@ -27,6 +27,11 @@ import config
 logger = logging.getLogger(__name__)
 
 
+def _una_linea(texto):
+    """Saca saltos de línea de un asunto: Flask-Mail rechaza (BadHeaderError) los que los traen."""
+    return ' '.join(str(texto).split())
+
+
 def _url_absoluta(endpoint, **kwargs):
     """
     Arma una URL externa fuera de un request real (este módulo solo corre
@@ -45,11 +50,11 @@ def enviar_email_descarga(user, expediente_db):
     try:
         pagina_url = _url_absoluta('descargas.descarga_lista', expediente_id=expediente_db.id)
         msg = Message(
-            subject=f'Tu expediente {expediente_db.numero} está listo · Foja',
+            subject=_una_linea(f'Tu expediente {expediente_db.numero} está listo · Foja'),
             recipients=[user.email],
             html=f"""
             <p>Hola,</p>
-            <p>Terminamos de descargar y unificar el expediente <strong>{expediente_db.numero}</strong>.</p>
+            <p>Terminamos de descargar y unificar el expediente <strong>{escape(str(expediente_db.numero))}</strong>.</p>
             <p><a href="{pagina_url}" style="background:#b8860b;color:#fff;padding:10px 20px;border-radius:6px;text-decoration:none;">
                Ver y descargar PDF
             </a></p>
@@ -69,12 +74,12 @@ def enviar_email_error(user, numero_expediente, mensaje):
     try:
         historial_url = _url_absoluta('descargas.historial_descargas')
         msg = Message(
-            subject=f'No pudimos descargar el expediente {numero_expediente} · Foja',
+            subject=_una_linea(f'No pudimos descargar el expediente {numero_expediente} · Foja'),
             recipients=[user.email],
             html=f"""
             <p>Hola,</p>
-            <p>Intentamos descargar el expediente <strong>{numero_expediente}</strong> pero no se pudo completar:</p>
-            <p style="color:#b3261e;">{mensaje}</p>
+            <p>Intentamos descargar el expediente <strong>{escape(str(numero_expediente))}</strong> pero no se pudo completar:</p>
+            <p style="color:#b3261e;">{escape(str(mensaje))}</p>
             <p>No se descontó ningún crédito por este intento.</p>
             <p><a href="{historial_url}" style="color:#b8860b;">Ver mi historial</a></p>
             <p>El equipo de Foja</p>
